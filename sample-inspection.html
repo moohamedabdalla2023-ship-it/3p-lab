@@ -2187,6 +2187,8 @@ const TDS_STORAGE = [
 ];
 const COA_COMMON = { modulus: "1000", opacity: "65-70", thermalHead: "0.30-0.40", shrinkMD: "3.5", shrinkTD: "2.0", dyne: "37-38" };
 const COA_BUILTIN = [
+    { film: "OPP 30", micron: 30, customer: "", vals: { opacity: ">90", thermalHead: "0.30-0.40", shrinkMD: "3.5", shrinkTD: "2.0", dyne: "38-44", tensileMD: ">140", tensileTD: ">240", elongMD: "<220", elongTD: "<80", cof: "0.15-0.35" } },
+    { film: "OPP 30", micron: 30, customer: "nestle", vals: { opacity: ">90", thermalHead: "0.30-0.40", shrinkMD: "3.5", shrinkTD: "2.0", dyne: "38-44", tensileMD: ">140", tensileTD: ">240", elongMD: "<220", elongTD: "<80", cof: "0.15-0.35" } },
     { film: "OPP 35", micron: 35, customer: "", vals: { ...COA_COMMON, tensileMD: "148-156", tensileTD: "290-321", elongMD: "185-216", elongTD: "55-76", cof: "0.17-0.23" } },
     { film: "OPP 40", micron: 40, customer: "", vals: { ...COA_COMMON, tensileMD: "148-156", tensileTD: "290-321", elongMD: "185-216", elongTD: "55-76", cof: "0.17-0.23" } },
     { film: "POB 38", micron: 38, customer: "", vals: { ...COA_COMMON, tensileMD: "85-100", tensileTD: "150-160", elongMD: "110-150", elongTD: "40-60", cof: "0.30-0.40" } },
@@ -2238,7 +2240,7 @@ function coaRowsFromVals(v, extras, micron) {
     R.push({ sec: "MECHANICAL:" });
     R.push({ name: "TENSILE STRENGTH", unit: "N/mm²", method: "ASTM D 882", pair: [v.tensileMD || "", v.tensileTD || ""] });
     R.push({ name: "ELONGATION @ BREAK", unit: "%", method: "ASTM D 882", pair: [v.elongMD || "", v.elongTD || ""] });
-    R.push({ name: "SECANT MODULUS (1%) MD", unit: "N/mm²", method: "ASTM D 882", v: v.modulus || "" });
+    if (v.modulus) R.push({ name: "SECANT MODULUS (1%) MD", unit: "N/mm²", method: "ASTM D 882", v: v.modulus });
     R.push({ sec: "PHYSICAL:" });
     R.push({ name: has("cofWithPrinting") ? "COEFFICIENT OF FRICTION (F/F) WITHOUT PRINTING" : "COEFFICIENT OF FRICTION (F/F)", method: "ASTM D 1894", v: v.cof || "" });
     if (has("cofWithPrinting")) R.push({ name: "COEFFICIENT OF FRICTION WITH PRINTING", method: "ASTM D 1894", v: v.cofWithPrinting });
