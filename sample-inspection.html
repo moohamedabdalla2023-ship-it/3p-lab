@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sample Inspection — LAB ERP</title>
+    <title>Quality Inspection — LAB ERP</title>
     <link rel="stylesheet" href="./style.css">
     <style id="si-css">
 /* INK LAB ERP — sample-inspection.css (extends ../style.css) */
@@ -615,7 +615,7 @@
         </a>
         <nav>
             <a href="./index.html">Home</a>
-            <a href="./sample-inspection.html" class="active">Sample Inspection</a>
+            <a href="./sample-inspection.html" class="active">Quality Inspection</a>
             <a href="./printing-daily-report.html">Printing Daily Report</a>
         </nav>
         <div class="header-right">
@@ -628,7 +628,7 @@
 
     <main>
 
-        <div class="page-title"><span>Sample Inspection</span></div>
+        <div class="page-title"><span>Quality Inspection</span></div>
 
         <!-- ADD INSPECTION -->
         <div class="panel">
@@ -2526,7 +2526,7 @@ function printInspection(id, qirOnly) {
         </style></head><body>
         <div class="head">
             <div><h2 style="margin:0"><span style="color:#dc2626!important">3</span><span style="color:#16a34a!important">P</span> LAB</h2>
-                <div style="font-size:.8rem">Flexo Print — Sample Inspection Report</div></div>
+                <div style="font-size:.8rem">Flexo Print — Quality Inspection Report</div></div>
             <div style="text-align:right;font-size:.85rem"><strong>${esc(x.inspection_no)}</strong><br>${new Date(x.inspected_at).toLocaleString()}</div>
         </div>
         ${qirOnly ? qirReportHTML(x) : reportHTML(x)}
