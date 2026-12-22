@@ -2038,7 +2038,7 @@ function reportHTML(x) {
 }
 
 // the printed / viewed report: same layout & steps as paper form FQMP 3-3
-function formReportHTML(x) {
+function formReportHTML(x, forPrint) {
     const f = (x.checks && x.checks._form) || {}, rolls = (x.checks && x.checks._rolls) || [];
     const d = new Date(x.inspected_at), p2 = n => String(n).padStart(2, "0");
     const dstr = `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()}`;
@@ -2091,7 +2091,7 @@ function formReportHTML(x) {
         <div class="frm-extra">
             <div class="sec-title">Substrate &amp; Setup</div>
             ${grid([["Substrate", x.substrate], ["Thickness µm", x.micron], ["Width mm", x.web_width], ["Corona dyne", x.dyne], ["Speed m/min", x.speed], ["Dryer °C", x.dryer_temp], ["Plate", x.plate], ["Ink System", x.ink_system], ["Stage", x.stage]])}
-            ${stRows ? `<div class="sec-title">Color Stations</div><div style="border:1px solid var(--border);border-radius:8px;overflow:auto;margin-bottom:14px"><table><thead><tr><th>#</th><th>Color</th><th>Batch</th><th>Anilox</th><th>Visc</th><th>Target L/a/b</th><th>Measured L/a/b</th><th>ΔE (tol ${tol})</th></tr></thead><tbody>${stRows}</tbody></table></div>` : ""}
+            ${(stRows && !forPrint) ? `<div class="sec-title">Color Stations</div><div style="border:1px solid var(--border);border-radius:8px;overflow:auto;margin-bottom:14px"><table><thead><tr><th>#</th><th>Color</th><th>Batch</th><th>Anilox</th><th>Visc</th><th>Target L/a/b</th><th>Measured L/a/b</th><th>ΔE (tol ${tol})</th></tr></thead><tbody>${stRows}</tbody></table></div>` : ""}
             ${imageSectionHTML(x)}
         </div></div>`;
 }
@@ -2647,6 +2647,23 @@ function coaReset() {
     const w = document.getElementById("coa-vals-wrap"); if (w) w.innerHTML = "";
 }
 
+// script that runs inside the print window: puts the form + setup/stations/images side by side and
+// shrinks everything to fit ONE A4 landscape page (QIR forms, if any, stay on their own pages)
+function printFitScript() {
+    return `
+    function fit(){
+        const box=document.getElementById("fit-box"), el=document.getElementById("fit"); if(!box||!el) return;
+        const f=el.querySelector(".frm"), ex=f&&f.querySelector(".frm-extra");
+        if(f&&ex){ const L=document.createElement("div"), R=document.createElement("div");
+            [...f.children].forEach(c=>{ if(c!==ex) L.appendChild(c); }); R.appendChild(ex); f.append(L,R); f.classList.add("two"); }
+        const mm=96/25.4, W=281*mm, H=192*mm;
+        const hAt=s=>{ el.style.width=(W/s)+"px"; el.style.transform="scale("+s+")"; return el.offsetHeight*s; };
+        let lo=0.3, hi=1, best=0.3;
+        if(hAt(1)<=H) best=1; else { for(let i=0;i<14;i++){ const m=(lo+hi)/2; if(hAt(m)<=H){ best=m; lo=m; } else hi=m; } }
+        const h=hAt(best); box.style.height=Math.min(h,H)+"px";
+    }
+    window.onload=()=>{ fit(); setTimeout(()=>window.print(),500); };`;
+}
 function printInspection(id, qirOnly) {
     const x = allInspections.find(a => a.id === id);
     if (!x) return;
@@ -2654,27 +2671,44 @@ function printInspection(id, qirOnly) {
     const w = window.open("", "_blank");
     if (!w) { showToast("Allow pop-ups to print", "warn"); return; }
 
+    const head = `<div class="head">
+            <div><h2 style="margin:0"><span style="color:#dc2626!important">3</span><span style="color:#16a34a!important">P</span> LAB</h2>
+                <div style="font-size:.8rem">Flexo Print — Quality Inspection Report</div></div>
+            <div style="text-align:right;font-size:.85rem"><strong>${esc(x.inspection_no)}</strong><br>${new Date(x.inspected_at).toLocaleString()}</div>
+        </div>`;
+    const v2 = x.checks && x.checks._v === 2;
+    const formPart = (v2 ? formReportHTML(x, true) : legacyReportHTML(x)) + (v2 ? "" : '<div class="sign-row"><div>Operator</div><div>QC Inspector</div><div>Production Manager</div></div>');
     w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8">
         <title>${esc(x.inspection_no)}</title>
         <link rel="stylesheet" href="./style.css">
         <style>${document.getElementById("si-css").textContent}</style>
         <style>
             @page{size:A4 landscape;margin:8mm}
-            body{background:#fff!important;color:#000!important;padding:12px}
+            body{background:#fff!important;color:#000!important;padding:0;margin:0}
+            #fit-box{overflow:hidden;width:281mm}
+            #fit{transform-origin:0 0}
+            .frm.two{display:grid;grid-template-columns:1.9fr 1fr;gap:10px;align-items:start}
+            .frm.two .frm-extra{margin-top:0;page-break-before:auto!important}
+            .frm.two .frm-extra img{max-width:100%;max-height:70mm;width:auto;height:auto}
+            .frm-extra .sec-title{margin-top:0!important}
+            .frm .frm-remark{min-height:26px;padding:4px 8px;margin-top:6px}.frm .frm-sign td{height:38px}.frm .frm-sign{margin-top:6px}
+            .frm th,.frm td{padding:2px 6px!important}.frm-roll td{height:19px!important}.frm-sec{margin:6px 0 2px!important}.frm-info{margin-top:5px!important}
+            .frm .res-box{margin-top:8px!important;padding:6px!important}
+            .frm-scroll{overflow:visible!important}.frm-roll th{white-space:normal!important;font-size:.62rem!important}.frm-roll{table-layout:auto}
+            .frm.two>div{min-width:0}.frm.two .frm-extra{overflow:hidden}
+            .frm.two .frm-extra table{width:100%;table-layout:auto;font-size:.72rem}.frm.two .frm-extra th,.frm.two .frm-extra td{padding:2px 4px!important;white-space:normal!important}
+            .frm.two .frm-extra [style*="overflow:auto"]{overflow:visible!important}
+            .frm.two .frm-extra [style*="grid-template-columns"]{gap:5px!important}
+            .frm.two .frm-extra .hint{font-size:.65rem}
+            .qir-rep{page-break-before:always}
             *{color:#000!important;border-color:#999!important;background:transparent!important;box-shadow:none!important}
             .res-box{border:2px solid #000!important}
             .sign-row{display:flex;justify-content:space-between;margin-top:50px}
             .sign-row div{width:30%;border-top:1px solid #000;padding-top:6px;text-align:center;font-size:.8rem}
             .head{display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:14px}
         </style></head><body>
-        <div class="head">
-            <div><h2 style="margin:0"><span style="color:#dc2626!important">3</span><span style="color:#16a34a!important">P</span> LAB</h2>
-                <div style="font-size:.8rem">Flexo Print — Quality Inspection Report</div></div>
-            <div style="text-align:right;font-size:.85rem"><strong>${esc(x.inspection_no)}</strong><br>${new Date(x.inspected_at).toLocaleString()}</div>
-        </div>
-        ${qirOnly ? qirReportHTML(x) : reportHTML(x)}
-        ${qirOnly ? "" : (x.checks && x.checks._v === 2) ? "" : '<div class="sign-row"><div>Operator</div><div>QC Inspector</div><div>Production Manager</div></div>'}
-        <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script>
+        ${qirOnly ? head + qirReportHTML(x) : `<div id="fit-box"><div id="fit">${head}${formPart}</div></div>${qirReportHTML(x)}`}
+        <script>${printFitScript()}<\/script>
         </body></html>`);
     w.document.close();
 }
