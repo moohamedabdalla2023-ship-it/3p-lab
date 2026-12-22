@@ -593,7 +593,7 @@
 .dr-x:hover{opacity:1;color:#e55}
 .dr-note{font-size:11px;opacity:.6;flex-basis:100%}
 @media print{#draft-bar{display:none}}
-#coa-modal{position:fixed;inset:0;z-index:9000;background:var(--bg,#fff);overflow:auto}
+#coa-modal,#coa-arch-modal{position:fixed;inset:0;z-index:9000;background:var(--bg,#fff);overflow:auto}
 .cm-bar{position:sticky;top:0;z-index:2;display:flex;gap:10px;align-items:center;padding:12px 20px;background:var(--bg,#fff);border-bottom:1px solid var(--border,#ddd)}
 .cm-body{max-width:1100px;margin:0 auto;padding:18px 20px 60px}
 #coa-host .sec-title,#coa-host .btn-row button[onclick="coaPrintCurrent()"]{}
@@ -1040,10 +1040,20 @@
         <div class="panel" id="coa-panel">
             <div class="panel-header">
                 <span class="panel-title">COA Certificates — saved without an inspection</span>
-                <button class="btn btn-primary" onclick="coaStdOpen()">+ NEW COA</button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button class="btn btn-ghost" onclick="coaArchOpen()">📁 COA Archive <span id="coa-count"></span></button>
+                    <button class="btn btn-primary" onclick="coaStdOpen()">+ NEW COA</button>
+                </div>
             </div>
-            <div style="padding:14px 20px 4px"><input id="coa-search" placeholder="Search by COA No / Customer / Product…" oninput="coaListRender()" style="max-width:420px"></div>
-            <div id="coa-list" style="padding:6px 20px 18px"></div>
+        </div>
+        <div id="coa-arch-modal" style="display:none">
+            <div class="cm-bar"><b>COA Archive</b><span style="flex:1"></span>
+                <button class="btn btn-primary" onclick="coaArchClose();coaStdOpen()">+ NEW COA</button>
+                <button class="btn btn-ghost" onclick="coaArchClose()">✕ Close</button></div>
+            <div class="cm-body">
+                <input id="coa-search" placeholder="Search by COA No / Customer / Product…" oninput="coaListRender()" style="max-width:420px;margin-bottom:12px">
+                <div id="coa-list"></div>
+            </div>
         </div>
         <div id="coa-modal" style="display:none">
             <div class="cm-bar"><b id="cm-title">New COA</b><span style="flex:1"></span>
@@ -2596,7 +2606,11 @@ async function coaCertsLoad() {
     coaCerts = [...db, ...loc].sort((a, b) => String(b.at).localeCompare(String(a.at)));
     coaListRender();
 }
+function coaArchOpen() { document.getElementById("coa-arch-modal").style.display = "block"; coaListRender(); }
+function coaArchClose() { document.getElementById("coa-arch-modal").style.display = "none"; }
+window.coaArchOpen = coaArchOpen; window.coaArchClose = coaArchClose;
 function coaListRender() {
+    const cnt = document.getElementById("coa-count"); if (cnt) cnt.textContent = coaCerts.length ? "(" + coaCerts.length + ")" : "";
     const q = (val("coa-search") || "").toLowerCase().trim(), el = document.getElementById("coa-list");
     const rows = coaCerts.filter(x => !q || [x.no, x.customer, x.product].join(" ").toLowerCase().includes(q));
     if (!rows.length) { el.innerHTML = `<div style="opacity:.6;padding:10px 0">${coaCerts.length ? "No match." : "No standalone COA yet. Press “+ NEW COA”."}</div>`; return; }
@@ -2611,7 +2625,7 @@ function coaListRender() {
 }
 function coaCertFind(k) { return coaCerts.find(x => x.src + ":" + x.id === k); }
 function coaCertPrint(k) { const x = coaCertFind(k); if (x) coaPrintHTML(x.data); }
-function coaCertEdit(k) { const x = coaCertFind(k); if (x) coaStdOpen(x); }
+function coaCertEdit(k) { const x = coaCertFind(k); if (x) { coaArchClose(); coaStdOpen(x); } }
 async function coaCertDel(k) {
     const x = coaCertFind(k); if (!x || !confirm("Delete " + x.no + " ?")) return;
     if (x.src === "db") { const r = await dbDelete("coa_certs", x.id); if (!r.ok) { showToast("Could not delete", "error"); return; } }
