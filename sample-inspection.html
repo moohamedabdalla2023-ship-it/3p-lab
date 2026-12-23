@@ -1049,6 +1049,11 @@
                 <button class="btn btn-ghost" onclick="coaArchClose()">✕ Close</button></div>
             <div class="cm-body">
                 <input id="coa-search" placeholder="Search by COA No / Customer / Product…" oninput="coaListRender()" style="max-width:420px;margin-bottom:12px">
+                <div id="coa-selbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+                    <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="coa-selall" onchange="coaSelAll(this.checked)"> Select all</label>
+                    <span id="coa-selcnt" style="opacity:.7"></span>
+                    <button class="btn btn-primary" id="coa-selprint" onclick="coaPrintSelected()" disabled>🖨 Print / PDF selected</button>
+                </div>
                 <div id="coa-list"></div>
             </div>
         </div>
@@ -2526,12 +2531,15 @@ function coaNewFilm() {
     coaFillFilms(); document.getElementById("c-film").value = name; coaLoadVals(true); coaRender();
 }
 
-function coaPrintHTML(c) {
+function coaPrintHTML(arg) {
+    const list = Array.isArray(arg) ? arg : [arg], c0 = list[0];
     const w = window.open("", "_blank");
     if (!w) { showToast("Allow pop-ups to print", "warn"); return; }
-    w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(c.no)}</title>
-        <style>@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0;background:#fff}.pgw{box-sizing:border-box;padding:${c.type === "tds" ? "10mm" : "14mm"};overflow:hidden}${COA_CSS}.coa-doc{padding-top:${c.lh && c.type !== "tds" ? "42mm" : "0"}}</style></head>
-        <body><div class="pgw">${coaHTML(c)}</div><script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
+    const pad = c => c.type === "tds" ? "10mm" : "14mm";
+    const pages = list.map((c, i) => `<div class="pgw" style="padding:${pad(c)};${i < list.length - 1 ? "page-break-after:always;break-after:page;" : ""}"><div style="${c.lh && c.type !== "tds" ? "padding-top:42mm" : ""}">${coaHTML(c)}</div></div>`).join("");
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${list.length > 1 ? "COA (" + list.length + ")" : esc(c0.no)}</title>
+        <style>@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0;background:#fff}.pgw{box-sizing:border-box;overflow:hidden}${COA_CSS}.coa-doc{padding-top:0!important}</style></head>
+        <body>${pages}<script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
     w.document.close();
 }
 function coaPrintCurrent() {
@@ -2624,16 +2632,17 @@ function coaListRender() {
     const cnt = document.getElementById("coa-count"); if (cnt) cnt.textContent = coaCerts.length ? "(" + coaCerts.length + ")" : "";
     const q = (val("coa-search") || "").toLowerCase().trim(), el = document.getElementById("coa-list");
     const rows = coaCerts.filter(x => !q || [x.no, x.customer, x.product].join(" ").toLowerCase().includes(q));
-    if (!rows.length) { el.innerHTML = `<div style="opacity:.6;padding:10px 0">${coaCerts.length ? "No match." : "No standalone COA yet. Press “+ NEW COA”."}</div>`; return; }
+    if (!rows.length) { el.innerHTML = `<div style="opacity:.6;padding:10px 0">${coaCerts.length ? "No match." : "No standalone COA yet. Press “+ NEW COA”."}</div>`; coaSelUpdate(); return; }
     el.innerHTML = rows.map(x => {
         const k = x.src + ":" + x.id, d = x.data || {};
-        return `<div class="cl-row"><div class="cl-m"><b>${esc(x.no || "")}</b> ${x.src === "local" ? '<span class="cl-tag" title="Saved on this device only">this device only</span>' : ""}<br>
+        return `<div class="cl-row"><input type="checkbox" class="cl-chk" ${coaSel.has(k) ? "checked" : ""} onchange="coaSelToggle('${k}',this.checked)" style="width:20px;height:20px;flex:none"><div class="cl-m"><b>${esc(x.no || "")}</b> ${x.src === "local" ? '<span class="cl-tag" title="Saved on this device only">this device only</span>' : ""}<br>
             <small>${esc(x.customer || "—")} · ${esc(x.product || "—")} · ${esc(d.film || "")} · ${esc(d.date || "")}</small></div>
             <button class="btn btn-ghost" onclick="coaCertView('${k}')">👁 View</button>
             <button class="btn btn-ghost" onclick="coaCertPrint('${k}')">🖨 Print</button>
             <button class="btn btn-ghost" onclick="coaCertEdit('${k}')">✏️ Edit</button>
             <button class="btn btn-ghost" onclick="coaCertDel('${k}')">🗑</button></div>`;
     }).join("");
+    coaSelUpdate();
 }
 function coaCertView(k) {
     const x = coaCertFind(k); if (!x) return;
@@ -2651,6 +2660,25 @@ function coaCertView(k) {
     m.style.display = "flex";
 }
 window.coaCertView = coaCertView;
+const coaSel = new Set();
+function coaSelUpdate() {
+    const vis = coaVisible(), n = vis.filter(x => coaSel.has(x.src + ":" + x.id)).length;
+    document.getElementById("coa-selcnt").textContent = coaSel.size ? coaSel.size + " selected" : "";
+    document.getElementById("coa-selprint").disabled = !coaSel.size;
+    const a = document.getElementById("coa-selall"); a.checked = vis.length > 0 && n === vis.length; a.indeterminate = n > 0 && n < vis.length;
+}
+function coaVisible() {
+    const q = (val("coa-search") || "").toLowerCase().trim();
+    return coaCerts.filter(x => !q || [x.no, x.customer, x.product].join(" ").toLowerCase().includes(q));
+}
+function coaSelToggle(k, on) { if (on) coaSel.add(k); else coaSel.delete(k); coaSelUpdate(); }
+function coaSelAll(on) { coaVisible().forEach(x => { const k = x.src + ":" + x.id; if (on) coaSel.add(k); else coaSel.delete(k); }); coaListRender(); }
+function coaPrintSelected() {
+    const list = coaVisible().filter(x => coaSel.has(x.src + ":" + x.id)).map(x => x.data);
+    if (!list.length) return;
+    coaPrintHTML(list);
+}
+window.coaSelToggle = coaSelToggle; window.coaSelAll = coaSelAll; window.coaPrintSelected = coaPrintSelected;
 function coaCertFind(k) { return coaCerts.find(x => x.src + ":" + x.id === k); }
 function coaCertPrint(k) { const x = coaCertFind(k); if (x) coaPrintHTML(x.data); }
 function coaCertEdit(k) { const x = coaCertFind(k); if (x) { coaArchClose(); coaStdOpen(x); } }
