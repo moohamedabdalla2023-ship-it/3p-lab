@@ -2576,6 +2576,7 @@ async function coaStdOpen(item) {
     document.getElementById("c-no").value = "";
     document.getElementById("cm-title").textContent = item ? "Edit COA — " + item.no : "New COA";
     document.getElementById("cm-copy").style.display = item ? "" : "none";
+    { const n = document.getElementById("c-no"); n.disabled = false; if (!n.dataset.l) { n.dataset.l = "1"; n.addEventListener("input", () => { if (coaStdMode) coaRender(); }); } }
     document.getElementById("coa-modal").style.display = "block";
     await coaSync();       // loads the film list + first render
     if (item) {
@@ -2583,6 +2584,7 @@ async function coaStdOpen(item) {
         set("c-to", d.to); set("c-date", d.dateISO || ""); set("c-batch", d.batch); set("c-product", d.product); set("c-qty", d.qty);
         set("c-order", d.order); set("c-w", d.w); set("c-l", d.l); set("c-micron", d.micron); set("c-material", d.material);
         document.getElementById("c-no").value = item.no || d.no || "";
+        coaRender();
         coaFillFilms(); sel.value = coaFilmList().includes(d.film) ? d.film : "";
         document.getElementById("c-lh").checked = d.lh !== false; document.getElementById("c-exp").checked = !!d.exp;
         coaType = d.type || "coa"; coaLastKey = d.film + "|" + (d.to || "");
@@ -2601,6 +2603,7 @@ function coaStdFinish() {
     pane.style.display = "none";
     document.getElementById("coa-modal").style.display = "none";
     coaStdMode = false; coaStdItem = null;
+    document.getElementById("c-no").disabled = true;
     if (coaStdSaved) coaRestoreState(coaStdSaved);
     coaStdSaved = null;
     showTab(curTab);
@@ -2626,11 +2629,28 @@ function coaListRender() {
         const k = x.src + ":" + x.id, d = x.data || {};
         return `<div class="cl-row"><div class="cl-m"><b>${esc(x.no || "")}</b> ${x.src === "local" ? '<span class="cl-tag" title="Saved on this device only">this device only</span>' : ""}<br>
             <small>${esc(x.customer || "—")} · ${esc(x.product || "—")} · ${esc(d.film || "")} · ${esc(d.date || "")}</small></div>
+            <button class="btn btn-ghost" onclick="coaCertView('${k}')">👁 View</button>
             <button class="btn btn-ghost" onclick="coaCertPrint('${k}')">🖨 Print</button>
             <button class="btn btn-ghost" onclick="coaCertEdit('${k}')">✏️ Edit</button>
             <button class="btn btn-ghost" onclick="coaCertDel('${k}')">🗑</button></div>`;
     }).join("");
 }
+function coaCertView(k) {
+    const x = coaCertFind(k); if (!x) return;
+    let m = document.getElementById("coa-view-modal");
+    if (!m) {
+        m = document.createElement("div"); m.id = "coa-view-modal";
+        m.style.cssText = "position:fixed;inset:0;z-index:20000;background:rgba(0,0,0,.6);display:flex;flex-direction:column";
+        m.innerHTML = `<div style="display:flex;gap:8px;align-items:center;padding:8px 12px;background:#fff;border-bottom:1px solid #ddd"><b id="cv-title" style="flex:1"></b><button class="btn btn-ghost" id="cv-print">🖨 Print</button><button class="btn btn-ghost" onclick="document.getElementById('coa-view-modal').style.display='none'">✕ Close</button></div><iframe id="cv-frame" style="flex:1;border:0;background:#fff"></iframe>`;
+        document.body.appendChild(m);
+    }
+    const c = x.data || {};
+    document.getElementById("cv-title").textContent = x.no || "";
+    document.getElementById("cv-print").onclick = () => coaPrintHTML(c);
+    document.getElementById("cv-frame").srcdoc = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>body{margin:0;background:#fff}${COA_CSS}.coa-doc{max-width:210mm;margin:0 auto;padding:12mm}</style></head><body>${coaHTML(c)}</body></html>`;
+    m.style.display = "flex";
+}
+window.coaCertView = coaCertView;
 function coaCertFind(k) { return coaCerts.find(x => x.src + ":" + x.id === k); }
 function coaCertPrint(k) { const x = coaCertFind(k); if (x) coaPrintHTML(x.data); }
 function coaCertEdit(k) { const x = coaCertFind(k); if (x) { coaArchClose(); coaStdOpen(x); } }
@@ -2648,6 +2668,9 @@ async function coaStdSave(asNew) {
         if (coaCerts.some(x => (x.no || "").toLowerCase() === nm.toLowerCase())) { showToast("That name already exists — choose another", "warn"); return; }
         c.no = nm; document.getElementById("c-no").value = nm;
     }
+    c.no = (c.no || "").trim();
+    if (!c.no) { showToast("COA No cannot be empty", "warn"); return; }
+    if (coaCerts.some(x => (x.no || "").toLowerCase() === c.no.toLowerCase() && !(coaStdItem && !asNew && String(x.id) === String(coaStdItem.id)))) { showToast("That COA No already exists — choose another", "warn"); return; }
     if (!c.film) { showToast("Choose the film (or enter the thickness) first", "warn"); return; }
     if (!c.to && !c.product) { showToast("Enter the customer or the product name", "warn"); return; }
     const row = { coa_no: c.no, customer: c.to, product: c.product, data: c };
