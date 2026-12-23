@@ -2530,8 +2530,8 @@ function coaPrintHTML(c) {
     const w = window.open("", "_blank");
     if (!w) { showToast("Allow pop-ups to print", "warn"); return; }
     w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(c.no)}</title>
-        <style>@page{size:A4 portrait;margin:${c.type === "tds" ? "10mm" : "14mm"}}body{margin:0;background:#fff}${COA_CSS}.coa-doc{padding-top:${c.lh && c.type !== "tds" ? "42mm" : "0"}}</style></head>
-        <body>${coaHTML(c)}<script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
+        <style>@page{size:A4 portrait;margin:0}body{margin:0;padding:0 ${c.type === "tds" ? "10mm" : "14mm"};background:#fff}table.pg{width:100%;border-collapse:collapse}table.pg>thead>tr>td,table.pg>tfoot>tr>td{height:${c.type === "tds" ? "10mm" : "14mm"};padding:0;border:0}table.pg>tbody>tr>td{padding:0;border:0}${COA_CSS}.coa-doc{padding-top:${c.lh && c.type !== "tds" ? "42mm" : "0"}}</style></head>
+        <body><table class="pg"><thead><tr><td></td></tr></thead><tbody><tr><td>${coaHTML(c)}</td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table><script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
     w.document.close();
 }
 function coaPrintCurrent() {
