@@ -621,11 +621,7 @@
                 <span class="subtitle">QUALITY LAB</span>
             </div>
         </a>
-        <nav>
-            <a href="./index.html">Home</a>
-            <a href="./sample-inspection.html" class="active">Quality Inspection</a>
-            <a href="./printing-daily-report.html">Printing Daily Report</a>
-        </nav>
+        <nav><a href="index.html">Home</a><a href="sample-inspection.html" class="active">Quality Inspection</a><a href="printing-daily-report.html">Printing Daily Report</a></nav>
         <div class="header-right">
             <div class="status-bar">
                 <span class="dot"></span>
@@ -1024,6 +1020,7 @@
                         <div class="form-group tds-only" style="display:none;grid-column:1/-1"><label>Material Description (Technical Data Sheet)</label><input id="c-material"></div>
                     </div>
                     <div id="coa-vals-wrap"></div>
+                    <div class="coa-opt coa-only"><label><input type="checkbox" id="c-exp"> Show <b>Expiry Date</b> (6 months after production date) instead of Batch / Lot No. — for customers who ask for it</label></div>
                     <div class="coa-opt coa-only"><label><input type="checkbox" id="c-lh" checked> Leave space at the top for the letterhead</label></div>
                     <div id="coa-preview" class="coa-preview"></div>
                     <div class="btn-row" style="margin-top:10px">
@@ -1057,6 +1054,7 @@
         </div>
         <div id="coa-modal" style="display:none">
             <div class="cm-bar"><b id="cm-title">New COA</b><span style="flex:1"></span>
+                <button class="btn btn-ghost" id="cm-copy" style="display:none" onclick="coaStdSave(true)">📑 Save as new copy</button>
                 <button class="btn btn-primary" onclick="coaStdSave()">💾 Save COA</button>
                 <button class="btn btn-ghost" onclick="coaStdClose()">✕ Close</button></div>
             <div class="cm-body"><div id="coa-host"></div></div>
@@ -2330,7 +2328,7 @@ function coaHTML(c) {
         <div class="coa-from"><div><span>To:</span> QUALITY ASSURANCE DEPARTMENT<br><span></span>${esc(c.to)}</div>
             <div style="margin-top:8px"><span>From:</span> QUALITY CONTROL DEPARTMENT<br><span></span>Prime Plastic Products<br><span></span>Jeddah, Kingdom of Saudi Arabia</div></div>
         <table class="coa-t coa-info"><tbody>
-            ${hdr("Production Date", esc(c.date), "Batch/Lot No.", esc(c.batch))}
+            ${c.exp ? hdr("Production Date", esc(c.date), "Expiry Date", esc(c.expDate)) : hdr("Production Date", esc(c.date), "Batch/Lot No.", esc(c.batch))}
             ${hdr("Product Name", esc(c.product), "Quantity Supplied", esc(c.qty))}
             ${hdr("Order No.", esc(c.order), "Dimension", dim)}
         </tbody></table>
@@ -2452,6 +2450,7 @@ async function coaSync() {
             el.addEventListener("input", () => { if (el.id !== "c-w" && el.id !== "c-l") el.dataset.touched = "1"; if (el.id === "c-to") coaLoadVals(); if (el.id === "c-w" || el.id === "c-l" || el.id === "c-product" || el.id === "c-micron") coaSync(); else coaRender(); });
         });
         sel.addEventListener("change", () => { coaLoadVals(); coaRender(); });
+        document.getElementById("c-exp").addEventListener("change", () => { coaRender(); });
     }
     document.querySelectorAll("#c-to,#c-date,#c-product,#c-qty,#c-order,#c-micron").forEach(el => {
         if (el.dataset.touched === "1") return;
@@ -2471,6 +2470,13 @@ async function coaSync() {
     coaRender();
 }
 
+function coaExpStr(iso) {
+    if (!iso) return "";
+    const p = iso.split("-").map(Number), y = p[0], m = p[1] - 1, day = p[2];
+    let d = new Date(y, m + 6, day);
+    if (d.getMonth() !== (m + 6) % 12) d = new Date(y, m + 7, 0);   // e.g. Aug 31 + 6 months -> Feb 28/29
+    return `${d.toLocaleString("en-US", { month: "short" }).toUpperCase()}:${String(d.getDate()).padStart(2, "0")}:${d.getFullYear()}`;
+}
 function coaData() {
     const film = coaFilmKey(), d = val("c-date"), dd = d ? new Date(d + "T00:00:00") : null;
     const ds = dd ? `${dd.toLocaleString("en-US", { month: "short" }).toUpperCase()}:${String(dd.getDate()).padStart(2, "0")}:${dd.getFullYear()}` : "";
@@ -2478,6 +2484,7 @@ function coaData() {
     const prof = coaProfiles.find(x => x.film === film);
     return { no: val("c-no"), to: val("c-to").trim(), date: ds, batch: val("c-batch").trim(), product: val("c-product").trim(), qty: val("c-qty").trim(),
         order: val("c-order").trim(), w: val("c-w"), l: val("c-l"), film, micron: val("c-micron") || (prof ? prof.micron : "") || "", lh: document.getElementById("c-lh").checked,
+        exp: document.getElementById("c-exp").checked, expDate: coaExpStr(d),
         type: coaType, material: val("c-material").trim(), vals: v, extras, rows: coaRowsFromVals(v, extras, val("c-micron") || (prof ? prof.micron : "") || "") };
 }
 
@@ -2548,11 +2555,11 @@ function coaApplyType() {
 function coaSnapState() {
     const ids = {}; COA_STD_IDS.forEach(k => { const e = document.getElementById(k); if (e) ids[k] = [e.value, e.dataset.touched || ""]; });
     const { v, extras } = coaReadVals();
-    return { ids, lh: document.getElementById("c-lh").checked, vals: v, extras, type: coaType, key: coaLastKey };
+    return { ids, lh: document.getElementById("c-lh").checked, exp: document.getElementById("c-exp").checked, vals: v, extras, type: coaType, key: coaLastKey };
 }
 function coaRestoreState(st) {
     COA_STD_IDS.forEach(k => { const e = document.getElementById(k); if (!e || !st.ids[k]) return; const [val_, t] = st.ids[k]; e.value = val_; if (t) e.dataset.touched = t; else delete e.dataset.touched; });
-    document.getElementById("c-lh").checked = st.lh;
+    document.getElementById("c-lh").checked = st.lh; document.getElementById("c-exp").checked = !!st.exp;
     coaType = st.type; coaLastKey = st.key;
     document.getElementById("coa-vals-wrap").innerHTML = (st.vals && Object.keys(st.vals).length) || st.extras.length ? coaValsHTML(st.vals, st.extras) : "";
     coaApplyType();
@@ -2568,6 +2575,7 @@ async function coaStdOpen(item) {
     const sel = document.getElementById("c-film");
     document.getElementById("c-no").value = "";
     document.getElementById("cm-title").textContent = item ? "Edit COA — " + item.no : "New COA";
+    document.getElementById("cm-copy").style.display = item ? "" : "none";
     document.getElementById("coa-modal").style.display = "block";
     await coaSync();       // loads the film list + first render
     if (item) {
@@ -2576,7 +2584,7 @@ async function coaStdOpen(item) {
         set("c-order", d.order); set("c-w", d.w); set("c-l", d.l); set("c-micron", d.micron); set("c-material", d.material);
         document.getElementById("c-no").value = item.no || d.no || "";
         coaFillFilms(); sel.value = coaFilmList().includes(d.film) ? d.film : "";
-        document.getElementById("c-lh").checked = d.lh !== false;
+        document.getElementById("c-lh").checked = d.lh !== false; document.getElementById("c-exp").checked = !!d.exp;
         coaType = d.type || "coa"; coaLastKey = d.film + "|" + (d.to || "");
         document.getElementById("coa-vals-wrap").innerHTML = coaValsHTML(d.vals || {}, d.extras || []);
         coaApplyType(); coaRender();
@@ -2632,12 +2640,18 @@ async function coaCertDel(k) {
     else coaCertsSaveLocal(coaCertsLocal().filter(y => String(y.id) !== String(x.id)));
     showToast("Deleted", "success"); coaCertsLoad();
 }
-async function coaStdSave() {
+async function coaStdSave(asNew) {
     const c = { ...coaData(), dateISO: val("c-date") };
+    if (asNew) {
+        const nm = (prompt("Name / number for the NEW copy:", (coaStdItem && coaStdItem.no ? coaStdItem.no : c.no) + " (copy)") || "").trim();
+        if (!nm) return;
+        if (coaCerts.some(x => (x.no || "").toLowerCase() === nm.toLowerCase())) { showToast("That name already exists — choose another", "warn"); return; }
+        c.no = nm; document.getElementById("c-no").value = nm;
+    }
     if (!c.film) { showToast("Choose the film (or enter the thickness) first", "warn"); return; }
     if (!c.to && !c.product) { showToast("Enter the customer or the product name", "warn"); return; }
     const row = { coa_no: c.no, customer: c.to, product: c.product, data: c };
-    const it = coaStdItem; let ok = false, where = "db";
+    const it = asNew ? null : coaStdItem; let ok = false, where = "db";
     if (!it || it.src === "db") {
         try { const r = it ? await dbPatch("coa_certs", it.id, row) : await dbPost("coa_certs", row); ok = !!r.ok; } catch (e) { ok = false; }
     }
@@ -2648,7 +2662,7 @@ async function coaStdSave() {
         coaCertsSaveLocal(list); ok = true;
     }
     if (!ok) { showToast("Could not save the COA", "error"); return; }
-    showToast(where === "db" ? "COA saved" : "COA saved on this device only (run coa_certs.sql to share it)", where === "db" ? "success" : "warn");
+    showToast(asNew ? "Saved as a new copy — the original is unchanged" : where === "db" ? "COA saved" : "COA saved on this device only (run coa_certs.sql to share it)", where === "db" ? "success" : "warn");
     coaStdFinish(); coaCertsLoad();
 }
 window.coaStdOpen = coaStdOpen; window.coaStdClose = coaStdClose; window.coaStdSave = coaStdSave; window.coaListRender = coaListRender;
@@ -2657,6 +2671,7 @@ window.coaCertPrint = coaCertPrint; window.coaCertEdit = coaCertEdit; window.coa
 function coaReset() {
     document.querySelectorAll("#c-to,#c-date,#c-batch,#c-product,#c-qty,#c-order,#c-w,#c-l,#c-material,#c-micron").forEach(el => { delete el.dataset.touched; });
     const f = document.getElementById("c-film"); if (f) f.value = "";
+    document.getElementById("c-exp").checked = false;
     coaLastKey = "";
     const w = document.getElementById("coa-vals-wrap"); if (w) w.innerHTML = "";
 }
@@ -4350,6 +4365,7 @@ try {
     document.getElementById("qr-month").value = new Date().toISOString().slice(0, 7);
     document.getElementById("qr-year").value = new Date().getFullYear();
 } catch (e) {}
+["coa-modal", "coa-arch-modal"].forEach(id => document.body.appendChild(document.getElementById(id)));   // top level, above the sticky header
 buildTabs();
 loadInspections();
 coaCertsLoad();
