@@ -2681,7 +2681,11 @@ function coaPrintSelected() {
 }
 window.coaSelToggle = coaSelToggle; window.coaSelAll = coaSelAll; window.coaPrintSelected = coaPrintSelected;
 // ---- one PDF file per certificate (A4 image page, no external library) ----
+let coaLogoReady = null;
 async function coaToJpeg(c) {
+    // the logo inside the SVG is decoded lazily -> make sure it is decoded BEFORE the first render
+    if (!coaLogoReady) coaLogoReady = (async () => { const li = new Image(); li.src = TDS_LOGO; try { await li.decode(); } catch (e) { await new Promise(r => { li.onload = li.onerror = r; }); } return li; })();
+    await coaLogoReady;
     const W = 794, H = 1123, pad = c.type === "tds" ? 38 : 53;
     const host = document.createElement("div"); host.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
     host.style.cssText = `width:${W}px;height:${H}px;box-sizing:border-box;padding:${pad}px;background:#fff;overflow:hidden;font-family:Arial,Helvetica,sans-serif`;
@@ -2693,7 +2697,8 @@ async function coaToJpeg(c) {
     const img = new Image();
     await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error("render")); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); });
     const k = 2, cv = document.createElement("canvas"); cv.width = W * k; cv.height = H * k;
-    const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+    const cx = cv.getContext("2d"), paint = () => { cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height); };
+    paint(); await new Promise(r => setTimeout(r, 120)); paint();   // 2nd draw: nested images are ready by now
     const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92));
     return { bytes: new Uint8Array(await blob.arrayBuffer()), w: cv.width, h: cv.height };
 }
