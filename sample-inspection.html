@@ -1053,6 +1053,7 @@
                     <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="coa-selall" onchange="coaSelAll(this.checked)"> Select all</label>
                     <span id="coa-selcnt" style="opacity:.7"></span>
                     <button class="btn btn-primary" id="coa-selprint" onclick="coaPrintSelected()" disabled>🖨 Print / PDF selected</button>
+                    <button class="btn btn-primary" id="coa-selshare" onclick="coaShareSelected()" disabled>📤 Send selected (separate files)</button>
                 </div>
                 <div id="coa-list"></div>
             </div>
@@ -2664,7 +2665,7 @@ const coaSel = new Set();
 function coaSelUpdate() {
     const vis = coaVisible(), n = vis.filter(x => coaSel.has(x.src + ":" + x.id)).length;
     document.getElementById("coa-selcnt").textContent = coaSel.size ? coaSel.size + " selected" : "";
-    document.getElementById("coa-selprint").disabled = !coaSel.size;
+    document.getElementById("coa-selprint").disabled = !coaSel.size; document.getElementById("coa-selshare").disabled = !coaSel.size;
     const a = document.getElementById("coa-selall"); a.checked = vis.length > 0 && n === vis.length; a.indeterminate = n > 0 && n < vis.length;
 }
 function coaVisible() {
@@ -2679,6 +2680,69 @@ function coaPrintSelected() {
     coaPrintHTML(list);
 }
 window.coaSelToggle = coaSelToggle; window.coaSelAll = coaSelAll; window.coaPrintSelected = coaPrintSelected;
+// ---- one PDF file per certificate (A4 image page, no external library) ----
+async function coaToJpeg(c) {
+    const W = 794, H = 1123, pad = c.type === "tds" ? 38 : 53;
+    const host = document.createElement("div"); host.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
+    host.style.cssText = `width:${W}px;height:${H}px;box-sizing:border-box;padding:${pad}px;background:#fff;overflow:hidden;font-family:Arial,Helvetica,sans-serif`;
+    const st = document.createElement("style"); st.textContent = COA_CSS; host.appendChild(st);
+    const inner = document.createElement("div"); if (c.lh && c.type !== "tds") inner.style.paddingTop = "159px";
+    inner.innerHTML = coaHTML(c); host.appendChild(inner);
+    const xml = new XMLSerializer().serializeToString(host);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject width="100%" height="100%">${xml}</foreignObject></svg>`;
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error("render")); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); });
+    const k = 2, cv = document.createElement("canvas"); cv.width = W * k; cv.height = H * k;
+    const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92));
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), w: cv.width, h: cv.height };
+}
+function coaPdfFromJpeg(j) {
+    const enc = new TextEncoder(), parts = [], off = []; let len = 0;
+    const add = d => { const u = typeof d === "string" ? enc.encode(d) : d; parts.push(u); len += u.length; };
+    const obj = (n, body) => { off[n] = len; add(`${n} 0 obj\n`); add(body); add("\nendobj\n"); };
+    add("%PDF-1.4\n");
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    obj(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>");
+    off[4] = len; add("4 0 obj\n"); add(`<< /Type /XObject /Subtype /Image /Width ${j.w} /Height ${j.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${j.bytes.length} >>\nstream\n`); add(j.bytes); add("\nendstream\nendobj\n");
+    const cs = "q 595.28 0 0 841.89 0 0 cm /Im0 Do Q";
+    obj(5, `<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+    const xr = len; add("xref\n0 6\n0000000000 65535 f \n");
+    for (let i = 1; i <= 5; i++) add(String(off[i]).padStart(10, "0") + " 00000 n \n");
+    add(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`);
+    const out = new Uint8Array(len); let p = 0; parts.forEach(u => { out.set(u, p); p += u.length; });
+    return new Blob([out], { type: "application/pdf" });
+}
+async function coaMakePdfs(items) {
+    const used = {}, files = [];
+    for (const x of items) {
+        let base = (x.no || "COA").replace(/[\\/:*?"<>|]+/g, "-").trim() || "COA";
+        if (used[base]) base += "-" + (++used[base]); else used[base] = 1;
+        files.push(new File([coaPdfFromJpeg(await coaToJpeg(x.data))], base + ".pdf", { type: "application/pdf" }));
+    }
+    return files;
+}
+let coaShareReady = null;
+async function coaShareSelected() {
+    const items = coaVisible().filter(x => coaSel.has(x.src + ":" + x.id)); if (!items.length) return;
+    const btn = document.getElementById("coa-selshare"), label = "📤 Send selected (separate files)", key = items.map(x => x.src + x.id).join(",");
+    try {
+        let files;
+        if (coaShareReady && coaShareReady.key === key) files = coaShareReady.files;
+        else { btn.disabled = true; btn.textContent = "⏳ Preparing " + items.length + " PDF…"; files = await coaMakePdfs(items); btn.disabled = false; btn.textContent = label; }
+        if (navigator.canShare && navigator.canShare({ files })) {
+            try { await navigator.share({ files, title: "COA" }); coaShareReady = null; return; }
+            catch (e) {
+                if (e && e.name === "AbortError") { coaShareReady = null; return; }
+                coaShareReady = { key, files }; btn.textContent = "📤 Tap again to send " + files.length + " files"; return;   // browser wanted a fresh tap
+            }
+        }
+        files.forEach((f, i) => setTimeout(() => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, i * 600));
+        showToast(files.length + " PDF files downloaded — attach them in WhatsApp (this browser can't send files directly)", "success");
+    } catch (e) { btn.disabled = false; btn.textContent = label; showToast("Could not prepare the PDF files: " + (e.message || e), "error"); }
+}
+window.coaShareSelected = coaShareSelected; window.coaMakePdfs = coaMakePdfs;
 function coaCertFind(k) { return coaCerts.find(x => x.src + ":" + x.id === k); }
 function coaCertPrint(k) { const x = coaCertFind(k); if (x) coaPrintHTML(x.data); }
 function coaCertEdit(k) { const x = coaCertFind(k); if (x) { coaArchClose(); coaStdOpen(x); } }
